@@ -9,69 +9,41 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
-from io import BytesIO
-import base64
+import os
 
-# 
-# Page configuration
-# 
 st.set_page_config(page_title="Crypto Analysis Suite", layout="wide")
 
-# 
-# Helper functions
-# 
 @st.cache_data
-def load_data(uploaded_file):
-    """Load and preprocess the uploaded CSV file."""
-    df = pd.read_csv('data.csv')
-    # Ensure proper datetime parsing
+def load_data(filepath="data.csv"):
+    df = pd.read_csv(filepath)
     df['timestamp'] = pd.to_datetime(df['timestamp'], errors='coerce')
     df['date'] = pd.to_datetime(df['date'], errors='coerce')
-    # Drop rows with missing timestamps if any
     df = df.dropna(subset=['timestamp'])
     return df
 
-def create_download_link(df, filename="data.csv"):
-    """Generate a downloadable CSV link."""
-    csv = df.to_csv(index=False)
-    b64 = base64.b64encode(csv.encode()).decode()
-    href = f'<a href="data:file/csv;base64,{b64}" download="{filename}">Download CSV File</a>'
-    return href
-
-# 
-# Sidebar Navigation
-# 
 st.sidebar.title("Navigation")
-app_mode = st.sidebar.radio("Select Section",
-                            [" Case Study",
-                             " EDA & Visualization",
-                             " 3D Explorer",
-                             " Data Download",
-                             " Machine Learning"])
+app_mode = st.sidebar.radio(
+    "Select Section",
+    ["Case Study",
+     "EDA & Visualization",
+     "3D Explorer",
+     "Data Download",
+     "Machine Learning"]
+)
 
-# 
-# Data loading (common to all sections)
-# 
-st.sidebar.header("Data Source")
-uploaded_file = st.sidebar.file_uploader("Upload your crypto CSV", type=["csv"])
+DATA_FILE = "data.csv"
 
-if uploaded_file is None:
-    st.info(" Please upload a CSV file to get started (sample structure shown in the sidebar).")
-    st.sidebar.markdown("""
-    **Expected columns:**  
-    `open, high, low, close, volume, marketCap, timestamp, crypto_name, date`
-    """)
+if not os.path.exists(DATA_FILE):
+    st.error(f"File {DATA_FILE} not found. Please place your dataset in the same directory as the app.")
     st.stop()
 
-df = load_data(uploaded_file)
-# Sort data by crypto and time
+df = load_data(DATA_FILE)
 df = df.sort_values(['crypto_name', 'timestamp']).reset_index(drop=True)
 
-# 
-# 1. Case Study
-# 
-if app_mode == " Case Study":
-    st.title(" Cryptocurrency Price Analysis – Case Study")
+st.sidebar.info(f"Loaded {DATA_FILE} — {len(df)} rows, {df['crypto_name'].nunique()} cryptocurrencies")
+
+if app_mode == "Case Study":
+    st.title("Cryptocurrency Price Analysis – Case Study")
     st.markdown("""
     ### Background
     Cryptocurrencies have evolved from a niche digital asset to a mainstream financial instrument.
@@ -82,7 +54,7 @@ if app_mode == " Case Study":
     - **Exploratory Data Analysis (EDA):** Identify trends, seasonality, and anomalies in historical data.
     - **Visualization:** Communicate complex patterns using interactive plots.
     - **3D Exploration:** Reveal hidden structures in multivariate price data.
-    - **Machine Learning:** Build simple predictive models for short‑term price forecasting.
+    - **Machine Learning:** Build simple predictive models for short-term price forecasting.
 
     ### Data Overview
     The dataset consists of daily OHLCV (Open, High, Low, Close, Volume) and market cap for multiple
@@ -91,14 +63,11 @@ if app_mode == " Case Study":
     ### Key Questions
     - How do returns and volatility differ between assets?
     - Are there clusters of similar price behaviour?
-    - Can we predict tomorrow’s closing price using today’s information?
+    - Can we predict tomorrow's closing price using today's information?
     """)
 
-# 
-# 2. EDA & Visualization
-# 
-elif app_mode == " EDA & Visualization":
-    st.title(" Exploratory Data Analysis & Visualization")
+elif app_mode == "EDA & Visualization":
+    st.title("Exploratory Data Analysis & Visualization")
 
     crypto_list = df['crypto_name'].unique()
     selected_crypto = st.multiselect("Select cryptocurrencies", crypto_list, default=crypto_list[:2])
@@ -106,19 +75,15 @@ elif app_mode == " EDA & Visualization":
     if selected_crypto:
         eda_df = df[df['crypto_name'].isin(selected_crypto)]
 
-        #  Summary statistics 
         st.subheader("Summary Statistics")
         st.dataframe(eda_df.describe())
 
-        #  Time series of Close price 
         st.subheader("Close Price Over Time")
         fig = px.line(eda_df, x='timestamp', y='close', color='crypto_name',
                       title="Daily Close Price", labels={'close': 'Price (USD)'})
         st.plotly_chart(fig, use_container_width=True)
 
-        #  Distribution of Daily Returns 
         st.subheader("Distribution of Daily Returns")
-        # Calculate daily returns within each crypto group
         returns_list = []
         for crypto, group in eda_df.groupby('crypto_name'):
             group = group.sort_values('timestamp')
@@ -130,7 +95,6 @@ elif app_mode == " EDA & Visualization":
                            title="Daily Returns (%) Distribution")
         st.plotly_chart(fig, use_container_width=True)
 
-        #  Correlation matrix of numeric columns 
         st.subheader("Correlation Matrix")
         num_cols = ['open', 'high', 'low', 'close', 'volume', 'marketCap']
         corr_df = eda_df[num_cols].corr()
@@ -138,20 +102,15 @@ elif app_mode == " EDA & Visualization":
                         title="Feature Correlations", color_continuous_scale='RdBu_r')
         st.plotly_chart(fig, use_container_width=True)
 
-        #  Market Cap vs Volume 
         st.subheader("Market Cap vs Volume")
         fig = px.scatter(eda_df, x='marketCap', y='volume', color='crypto_name',
                          size='close', hover_data=['timestamp'],
                          title="Market Cap vs Volume (size = Close Price)")
         st.plotly_chart(fig, use_container_width=True)
 
-# 
-# 3. 3D Explorer
-# 
-elif app_mode == " 3D Explorer":
-    st.title(" 3D Data Explorer")
+elif app_mode == "3D Explorer":
+    st.title("3D Data Explorer")
 
-    # Select numeric features for axes
     numeric_cols = ['open', 'high', 'low', 'close', 'volume', 'marketCap']
     col1, col2, col3 = st.columns(3)
     with col1:
@@ -182,22 +141,17 @@ elif app_mode == " 3D Explorer":
                                 title="3D PCA Projection")
             st.plotly_chart(fig, use_container_width=True)
     else:
-        # Standard 3D scatter
         fig = px.scatter_3d(df, x=x_axis, y=y_axis, z=z_axis,
                             color=color_by,
                             hover_data=['timestamp', 'crypto_name'],
                             title=f"3D Scatter: {x_axis} vs {y_axis} vs {z_axis}")
         st.plotly_chart(fig, use_container_width=True)
 
-# 
-# 4. Data Download
-# 
-elif app_mode == " Data Download":
-    st.title(" Download Filtered Data")
+elif app_mode == "Data Download":
+    st.title("Download Filtered Data")
 
     st.markdown("Filter the dataset and download it as a CSV file.")
 
-    # Filter options
     crypto_choice = st.multiselect("Select cryptocurrencies", df['crypto_name'].unique(),
                                    default=df['crypto_name'].unique())
     date_min = df['timestamp'].min().date()
@@ -217,7 +171,6 @@ elif app_mode == " Data Download":
     st.write(f"**Rows selected:** {len(filtered)}")
     st.dataframe(filtered.head(100))
 
-    # Download button
     if not filtered.empty:
         csv_data = filtered.to_csv(index=False)
         st.download_button(
@@ -229,18 +182,14 @@ elif app_mode == " Data Download":
     else:
         st.warning("No data matches your filters.")
 
-# 
-# 5. Machine Learning
-# 
-elif app_mode == " Machine Learning":
-    st.title(" Machine Learning – Price Prediction")
+elif app_mode == "Machine Learning":
+    st.title("Machine Learning – Price Prediction")
 
     st.markdown("""
     Build a simple model to predict **tomorrow's closing price** using today's features.
     The model is trained on a single cryptocurrency at a time.
     """)
 
-    # Choose cryptocurrency
     crypto_choice = st.selectbox("Select cryptocurrency", df['crypto_name'].unique())
     crypto_df = df[df['crypto_name'] == crypto_choice].sort_values('timestamp').copy()
 
@@ -248,11 +197,9 @@ elif app_mode == " Machine Learning":
         st.error("Not enough data for this cryptocurrency (minimum 30 rows).")
         st.stop()
 
-    # Feature engineering: create target = next day's close
     crypto_df['target'] = crypto_df['close'].shift(-1)
     crypto_df = crypto_df.dropna(subset=['target'])
 
-    # Choose features
     available_features = ['open', 'high', 'low', 'close', 'volume', 'marketCap']
     features = st.multiselect("Select features", available_features,
                               default=['open', 'high', 'low', 'close', 'volume'])
@@ -263,11 +210,9 @@ elif app_mode == " Machine Learning":
     X = crypto_df[features]
     y = crypto_df['target']
 
-    # Train/test split
     test_size = st.slider("Test set size (%)", 10, 40, 20) / 100
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, shuffle=False)
 
-    # Model selection
     model_type = st.selectbox("Choose model", ["Linear Regression", "Random Forest"])
     if model_type == "Random Forest":
         n_estimators = st.slider("Number of trees", 50, 300, 100)
@@ -275,11 +220,9 @@ elif app_mode == " Machine Learning":
     else:
         model = LinearRegression()
 
-    # Train
     model.fit(X_train, y_train)
     y_pred = model.predict(X_test)
 
-    # Metrics
     mae = mean_absolute_error(y_test, y_pred)
     rmse = np.sqrt(mean_squared_error(y_test, y_pred))
     r2 = r2_score(y_test, y_pred)
@@ -289,7 +232,6 @@ elif app_mode == " Machine Learning":
     col2.metric("RMSE", f"${rmse:.2f}")
     col3.metric("R² Score", f"{r2:.4f}")
 
-    # Plot actual vs predicted
     result_df = pd.DataFrame({
         'timestamp': crypto_df.loc[y_test.index, 'timestamp'],
         'Actual': y_test.values,
@@ -305,7 +247,6 @@ elif app_mode == " Machine Learning":
                       xaxis_title="Date", yaxis_title="Price (USD)")
     st.plotly_chart(fig, use_container_width=True)
 
-    # Feature importance (if Random Forest)
     if model_type == "Random Forest":
         st.subheader("Feature Importances")
         importances = model.feature_importances_
@@ -314,8 +255,3 @@ elif app_mode == " Machine Learning":
                      title="Random Forest Feature Importance")
         st.plotly_chart(fig, use_container_width=True)
 
-# 
-# Footer
-# 
-st.sidebar.markdown("---")
-st.sidebar.info("Built with Streamlit • Data: Daily cryptocurrency OHLCV")
